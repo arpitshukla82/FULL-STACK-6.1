@@ -1,0 +1,99 @@
+package com.example.demo.config;
+
+import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.HandlerInterceptor;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+@Component
+public class LoggingInterceptor implements HandlerInterceptor {
+    @Override
+    public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) {
+        System.out.println("[LOG] " + req.getMethod() + " " + req.getRequestURI());
+        return true;
+    }
+}
+java
+Copy code
+// AuthInterceptor.java
+package com.example.demo.config;
+
+import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.HandlerInterceptor;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+@Component
+public class AuthInterceptor implements HandlerInterceptor {
+    @Override
+    public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) throws Exception {
+        String auth = req.getHeader("Authorization");
+        if (auth == null || !auth.startsWith("Bearer ")) {
+            res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            res.getWriter().write("Missing or invalid Authorization header");
+            return false;
+        }
+        String token = auth.substring(7);
+        if (!token.equals("my-secret-token")) {
+            res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            res.getWriter().write("Invalid token");
+            return false;
+        }
+        return true;
+    }
+}
+java
+Copy code
+// WebConfig.java
+package com.example.demo.config;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
+    @Autowired private LoggingInterceptor loggingInterceptor;
+    @Autowired private AuthInterceptor authInterceptor;
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(loggingInterceptor);
+        registry.addInterceptor(authInterceptor).addPathPatterns("/private/**");
+    }
+}
+🟦 NODE.JS (Express)
+js
+Copy code
+// logger.js
+function logger(req, res, next) {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  next();
+}
+module.exports = logger;
+js
+Copy code
+// auth.js
+function authenticateToken(req, res, next) {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+  if (!token) return res.status(401).json({ message: 'Missing token' });
+  if (token !== 'my-secret-token') return res.status(403).json({ message: 'Invalid token' });
+  next();
+}
+module.exports = authenticateToken;
+js
+Copy code
+// server.js
+const express = require('express');
+const logger = require('./logger');
+const authenticateToken = require('./auth');
+
+const app = express();
+app.use(logger);
+
+app.get('/public', (req, res) => res.send('Public Route'));
+app.get('/private', authenticateToken, (req, res) => res.send('Private Route - Authorized'));
+
+app.listen(3000, () => console.log('Server running on port 3000'));
